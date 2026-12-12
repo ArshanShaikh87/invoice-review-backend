@@ -7,7 +7,9 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 public class InvoiceReviewBackendApplication {
 
 	public static void main(String[] args) {
+
 		SpringApplication.run(InvoiceReviewBackendApplication.class, args);
+		System.out.println("Application is Running!!!");
 	}
 
 }

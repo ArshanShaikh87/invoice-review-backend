@@ -4,13 +4,15 @@ package com.invoicereview.invoice_review_backend.service.impl;
 import com.invoicereview.invoice_review_backend.entity.Invoice;
 import com.invoicereview.invoice_review_backend.entity.InvoiceReview;
 import com.invoicereview.invoice_review_backend.entity.InvoiceFieldCorrection;
+import com.invoicereview.invoice_review_backend.entity.InvoiceLineItem;
+import com.invoicereview.invoice_review_backend.enums.DuplicateStatus;
 import com.invoicereview.invoice_review_backend.enums.ReviewStatus;
 import com.invoicereview.invoice_review_backend.repository.InvoiceLineItemRepository;
 import com.invoicereview.invoice_review_backend.repository.InvoiceRepository;
 import com.invoicereview.invoice_review_backend.repository.InvoiceReviewRepository;
 import com.invoicereview.invoice_review_backend.repository.InvoiceFieldCorrectionRepository;
-import com.invoicereview.invoice_review_backend.entity.InvoiceLineItem;
-import com.invoicereview.invoice_review_backend.repository.InvoiceLineItemRepository;
+import com.invoicereview.invoice_review_backend.service.DuplicateDetectionService;
+import com.invoicereview.invoice_review_backend.service.InvoiceNormalizationService;
 
 import jakarta.persistence.EntityNotFoundException;
 
@@ -43,6 +45,12 @@ class InvoiceReviewServiceImplTests {
 
     @Mock
     private InvoiceLineItemRepository lineItemRepository;
+
+    @Mock
+    private InvoiceNormalizationService invoiceNormalizationService;
+
+    @Mock
+    private DuplicateDetectionService duplicateDetectionService;
 
     @InjectMocks
     private InvoiceReviewServiceImpl invoiceReviewService;
@@ -317,5 +325,98 @@ class InvoiceReviewServiceImplTests {
 
         verify(correctionRepository, never()).save(any());
     }
+
+
+    @Test
+    void recordCorrectionShouldMarkPossibleDuplicateWhenMatchExists() {
+
+        invoice.setNormalizedVendorIdentity("TAX:27ABCDE1234F1Z5");
+        invoice.setNormalizedInvoiceNumber("INV2026001");
+
+        Invoice existingInvoice = new Invoice();
+        existingInvoice.setId(UUID.randomUUID());
+
+        when(invoiceRepository.findById(invoiceId))
+                .thenReturn(Optional.of(invoice));
+
+        when(duplicateDetectionService.findPossibleDuplicate(
+                "TAX:27ABCDE1234F1Z5",
+                "INV2026001",
+                invoiceId
+        )).thenReturn(Optional.of(existingInvoice));
+
+        when(invoiceNormalizationService.normalizeVendorIdentity(
+                "ABC Supplies", null
+        )).thenReturn("TAX:27ABCDE1234F1Z5");
+
+        InvoiceFieldCorrection correction = invoiceReviewService.recordCorrection(
+                invoiceId,
+                null,
+                "vendorName",
+                "ABC Supplies"
+        );
+
+        assertNotNull(correction);
+        assertEquals(DuplicateStatus.POSSIBLE_DUPLICATE, invoice.getDuplicateStatus());
+        assertEquals(existingInvoice, invoice.getMatchedInvoice());
+
+        verify(duplicateDetectionService).findPossibleDuplicate(
+                "TAX:27ABCDE1234F1Z5",
+                "INV2026001",
+                invoiceId
+        );
+    }
+
+    @Test
+    void recordCorrectionShouldMarkClearWhenNoDuplicateExists() {
+
+        invoice.setNormalizedVendorIdentity("TAX:27ABCDE1234F1Z5");
+        invoice.setNormalizedInvoiceNumber("INV2026001");
+
+        when(invoiceRepository.findById(invoiceId))
+                .thenReturn(Optional.of(invoice));
+
+        when(duplicateDetectionService.findPossibleDuplicate(
+                "TAX:27ABCDE1234F1Z5",
+                "INV2026001",
+                invoiceId
+        )).thenReturn(Optional.empty());
+
+        invoiceReviewService.recordCorrection(
+                invoiceId,
+                null,
+                "invoiceNumber",
+                "INV-2026-001"
+        );
+
+        assertEquals(DuplicateStatus.CLEAR, invoice.getDuplicateStatus());
+        assertNull(invoice.getMatchedInvoice());
+    }
+
+    @Test
+    void recordCorrectionShouldNotCheckDuplicateWhenNormalizedValuesAreMissing() {
+
+        invoice.setNormalizedVendorIdentity(null);
+        invoice.setNormalizedInvoiceNumber(null);
+
+        when(invoiceRepository.findById(invoiceId))
+                .thenReturn(Optional.of(invoice));
+
+        when(correctionRepository.save(any(InvoiceFieldCorrection.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        invoiceReviewService.recordCorrection(
+                invoiceId,
+                null,
+                "vendorName",
+                "ABC Supplies"
+        );
+
+        assertEquals(DuplicateStatus.NOT_CHECKED, invoice.getDuplicateStatus());
+        assertNull(invoice.getMatchedInvoice());
+
+        verifyNoInteractions(duplicateDetectionService);
+    }
+
 
 }

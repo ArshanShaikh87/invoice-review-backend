@@ -13,7 +13,8 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
 import org.hibernate.type.SqlTypes;
-
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.LocalDate;
@@ -80,6 +81,7 @@ public class Invoice {
     @Column(name = "po_number", length = 150)
     private String poNumber;
 
+    @JdbcTypeCode(SqlTypes.CHAR)
     @Column(name = "currency_code", length = 3)
     private String currencyCode;
 

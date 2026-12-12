@@ -3,6 +3,7 @@ package com.invoicereview.invoice_review_backend.service.impl;
 import com.invoicereview.invoice_review_backend.entity.Invoice;
 import com.invoicereview.invoice_review_backend.entity.InvoiceReview;
 import com.invoicereview.invoice_review_backend.entity.InvoiceFieldCorrection;
+import com.invoicereview.invoice_review_backend.enums.DuplicateStatus;
 import com.invoicereview.invoice_review_backend.enums.ReviewStatus;
 import com.invoicereview.invoice_review_backend.repository.InvoiceRepository;
 import com.invoicereview.invoice_review_backend.repository.InvoiceReviewRepository;
@@ -10,13 +11,15 @@ import com.invoicereview.invoice_review_backend.repository.InvoiceFieldCorrectio
 import com.invoicereview.invoice_review_backend.service.InvoiceReviewService;
 import com.invoicereview.invoice_review_backend.entity.InvoiceLineItem;
 import com.invoicereview.invoice_review_backend.repository.InvoiceLineItemRepository;
-
+import com.invoicereview.invoice_review_backend.service.InvoiceNormalizationService;
 import jakarta.persistence.EntityNotFoundException;
+import com.invoicereview.invoice_review_backend.service.DuplicateDetectionService;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -30,17 +33,24 @@ public class InvoiceReviewServiceImpl implements InvoiceReviewService {
     private final InvoiceReviewRepository invoiceReviewRepository;
     private final InvoiceFieldCorrectionRepository correctionRepository;
     private final InvoiceLineItemRepository lineItemRepository;
+    private final InvoiceNormalizationService invoiceNormalizationService;
+    private final DuplicateDetectionService duplicateDetectionService;
 
     public InvoiceReviewServiceImpl(
             InvoiceRepository invoiceRepository,
             InvoiceReviewRepository invoiceReviewRepository,
             InvoiceFieldCorrectionRepository correctionRepository,
-            InvoiceLineItemRepository lineItemRepository
+            InvoiceLineItemRepository lineItemRepository,
+            InvoiceNormalizationService invoiceNormalizationService,
+            DuplicateDetectionService duplicateDetectionService
+
     ) {
         this.invoiceRepository = invoiceRepository;
         this.invoiceReviewRepository = invoiceReviewRepository;
         this.correctionRepository = correctionRepository;
         this.lineItemRepository = lineItemRepository;
+        this.invoiceNormalizationService = invoiceNormalizationService;
+        this.duplicateDetectionService = duplicateDetectionService;
     }
 
     @Override
@@ -57,6 +67,7 @@ public class InvoiceReviewServiceImpl implements InvoiceReviewService {
                 );
 
         invoice.setReviewStatus(ReviewStatus.REVIEWED);
+
         invoiceRepository.save(invoice);
 
         InvoiceReview review = new InvoiceReview();
@@ -138,6 +149,39 @@ public class InvoiceReviewServiceImpl implements InvoiceReviewService {
                             ))
             );
         }
+        // Recheck duplicates only when vendor identity or invoice number changes.
+        if (lineItemId == null &&
+                (fieldName.equals("vendorName") ||
+                        fieldName.equals("vendorTaxId") ||
+                        fieldName.equals("invoiceNumber"))) {
+
+            String normalizedVendorIdentity = invoice.getNormalizedVendorIdentity();
+            String normalizedInvoiceNumber = invoice.getNormalizedInvoiceNumber();
+
+            if (normalizedVendorIdentity == null || normalizedVendorIdentity.isBlank()
+                    || normalizedInvoiceNumber == null || normalizedInvoiceNumber.isBlank()) {
+
+                invoice.setDuplicateStatus(DuplicateStatus.NOT_CHECKED);
+                invoice.setMatchedInvoice(null);
+
+            } else {
+
+                Optional<Invoice> possibleDuplicate =
+                        duplicateDetectionService.findPossibleDuplicate(
+                                normalizedVendorIdentity,
+                                normalizedInvoiceNumber,
+                                invoice.getId()
+                        );
+
+                if (possibleDuplicate.isPresent()) {
+                    invoice.setDuplicateStatus(DuplicateStatus.POSSIBLE_DUPLICATE);
+                    invoice.setMatchedInvoice(possibleDuplicate.get());
+                } else {
+                    invoice.setDuplicateStatus(DuplicateStatus.CLEAR);
+                    invoice.setMatchedInvoice(null);
+                }
+            }
+        }
 
         invoiceRepository.save(invoice);
 
@@ -155,6 +199,13 @@ public class InvoiceReviewServiceImpl implements InvoiceReviewService {
             case "vendorName" -> {
                 oldValue = invoice.getVendorName();
                 invoice.setVendorName(newValue.trim());
+
+                invoice.setNormalizedVendorIdentity(
+                        invoiceNormalizationService.normalizeVendorIdentity(
+                                invoice.getVendorName(),
+                                invoice.getVendorTaxId()
+                        )
+                );
             }
             case "vendorAddress" -> {
                 oldValue = invoice.getVendorAddress();
@@ -163,10 +214,23 @@ public class InvoiceReviewServiceImpl implements InvoiceReviewService {
             case "vendorTaxId" -> {
                 oldValue = invoice.getVendorTaxId();
                 invoice.setVendorTaxId(newValue.trim());
+
+                invoice.setNormalizedVendorIdentity(
+                        invoiceNormalizationService.normalizeVendorIdentity(
+                                invoice.getVendorName(),
+                                invoice.getVendorTaxId()
+                        )
+                );
             }
             case "invoiceNumber" -> {
                 oldValue = invoice.getInvoiceNumber();
                 invoice.setInvoiceNumber(newValue.trim());
+
+                invoice.setNormalizedInvoiceNumber(
+                        invoiceNormalizationService.normalizeInvoiceNumber(
+                                invoice.getInvoiceNumber()
+                        )
+                );
             }
             case "invoiceDate" -> {
                 oldValue = Objects.toString(invoice.getInvoiceDate(), null);

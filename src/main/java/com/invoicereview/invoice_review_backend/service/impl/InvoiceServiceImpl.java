@@ -26,8 +26,10 @@ public class InvoiceServiceImpl implements InvoiceService {
         return invoiceRepository.findAll();
     }
 
+
     @Override
     public Optional<Invoice> getInvoiceById(UUID invoiceId) {
-        return invoiceRepository.findById(invoiceId);
+        return invoiceRepository.findDetailById(invoiceId);
     }
+
 }
