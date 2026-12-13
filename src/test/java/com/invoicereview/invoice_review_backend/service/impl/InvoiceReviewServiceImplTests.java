@@ -339,15 +339,19 @@ class InvoiceReviewServiceImplTests {
         when(invoiceRepository.findById(invoiceId))
                 .thenReturn(Optional.of(invoice));
 
+        when(invoiceNormalizationService.normalizeVendorIdentity(
+                "ABC Supplies", null
+        )).thenReturn("TAX:27ABCDE1234F1Z5");
+
         when(duplicateDetectionService.findPossibleDuplicate(
                 "TAX:27ABCDE1234F1Z5",
                 "INV2026001",
                 invoiceId
         )).thenReturn(Optional.of(existingInvoice));
 
-        when(invoiceNormalizationService.normalizeVendorIdentity(
-                "ABC Supplies", null
-        )).thenReturn("TAX:27ABCDE1234F1Z5");
+        // FIX: correction save ko stub karo
+        when(correctionRepository.save(any(InvoiceFieldCorrection.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
         InvoiceFieldCorrection correction = invoiceReviewService.recordCorrection(
                 invoiceId,
@@ -371,16 +375,22 @@ class InvoiceReviewServiceImplTests {
     void recordCorrectionShouldMarkClearWhenNoDuplicateExists() {
 
         invoice.setNormalizedVendorIdentity("TAX:27ABCDE1234F1Z5");
-        invoice.setNormalizedInvoiceNumber("INV2026001");
 
         when(invoiceRepository.findById(invoiceId))
                 .thenReturn(Optional.of(invoice));
+
+        // FIX: service invoice number ko dobara normalize karti hai, isliye stub zaroori hai
+        when(invoiceNormalizationService.normalizeInvoiceNumber("INV-2026-001"))
+                .thenReturn("INV2026001");
 
         when(duplicateDetectionService.findPossibleDuplicate(
                 "TAX:27ABCDE1234F1Z5",
                 "INV2026001",
                 invoiceId
         )).thenReturn(Optional.empty());
+
+        when(correctionRepository.save(any(InvoiceFieldCorrection.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
         invoiceReviewService.recordCorrection(
                 invoiceId,

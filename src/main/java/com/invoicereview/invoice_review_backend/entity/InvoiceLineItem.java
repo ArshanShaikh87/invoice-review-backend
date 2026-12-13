@@ -28,7 +28,7 @@ public class InvoiceLineItem {
     @Column(name = "line_number")
     private Integer lineNumber;
 
-    @Column(name = "description", nullable = false, columnDefinition = "TEXT")
+    @Column(name = "description", columnDefinition = "TEXT")
     private String description;
 
     @Column(name = "quantity", precision = 12, scale = 3)

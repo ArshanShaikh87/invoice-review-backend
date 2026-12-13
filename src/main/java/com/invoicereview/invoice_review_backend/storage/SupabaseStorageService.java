@@ -102,6 +102,67 @@ public class SupabaseStorageService {
                 .replace("+", "%20");
     }
 
+
+    public byte[] downloadFile(String objectPath) {
+
+        try {
+            String baseUrl = supabaseUrl.replaceAll("/+$", "");
+
+            String downloadUrl = baseUrl
+                    + "/storage/v1/object/"
+                    + encodeSegment(bucket)
+                    + "/"
+                    + encodePath(objectPath);
+
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(downloadUrl))
+                    .timeout(Duration.ofSeconds(60))
+                    .header("apikey", secretKey)
+                    .GET()
+                    .build();
+
+            HttpResponse<byte[]> response = httpClient.send(
+                    request,
+                    HttpResponse.BodyHandlers.ofByteArray()
+            );
+
+            if (response.statusCode() < 200
+                    || response.statusCode() >= 300) {
+
+                String errorBody = new String(
+                        response.body(),
+                        StandardCharsets.UTF_8
+                );
+
+                throw new IllegalStateException(
+                        "Supabase Storage download failed. HTTP status: "
+                                + response.statusCode()
+                                + ", Response: "
+                                + errorBody
+                );
+            }
+
+            return response.body();
+
+        } catch (IOException exception) {
+
+            throw new IllegalStateException(
+                    "Unable to download file from Supabase Storage",
+                    exception
+            );
+
+        } catch (InterruptedException exception) {
+
+            Thread.currentThread().interrupt();
+
+            throw new IllegalStateException(
+                    "Supabase Storage download was interrupted",
+                    exception
+            );
+        }
+    }
+
+
     public void deleteFile(String objectPath) {
 
         try {
