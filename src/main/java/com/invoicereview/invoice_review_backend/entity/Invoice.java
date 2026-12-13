@@ -97,7 +97,7 @@ public class Invoice {
     // Original AI extraction data
 
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "extracted_data", columnDefinition = "jsonb")
+    @Column(name = "extracted_data")
     private JsonNode extractedData;
 
     // Processing and review statuses

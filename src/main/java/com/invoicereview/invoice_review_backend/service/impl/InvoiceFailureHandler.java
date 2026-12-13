@@ -13,6 +13,9 @@ import com.invoicereview.invoice_review_backend.repository.InvoiceRepository;
 @Service
 public class InvoiceFailureHandler {
 
+    private static final String SAFE_ERROR_MESSAGE =
+            "Invoice extraction failed. Please try again or review the invoice manually.";
+
     private final InvoiceRepository invoiceRepository;
 
     public InvoiceFailureHandler(InvoiceRepository invoiceRepository) {
@@ -27,12 +30,7 @@ public class InvoiceFailureHandler {
                         new IllegalArgumentException("Invoice not found: " + invoiceId));
 
         invoice.setExtractionStatus(ExtractionStatus.FAILED);
-
-        invoice.setExtractionError(
-                errorMessage == null || errorMessage.isBlank()
-                        ? "Invoice extraction failed."
-                        : errorMessage
-        );
+        invoice.setExtractionError(SAFE_ERROR_MESSAGE);
 
         invoiceRepository.saveAndFlush(invoice);
     }
